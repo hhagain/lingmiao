@@ -4459,7 +4459,7 @@ function scheduleDetail(){
  const current=occurrence?'<section class="card">'+heading('本期安排')+'<div class="detail-lines">'+
   rowDetail('本期日期',displayDate(occurrence.date))+rowDetail('本期金额',money(occurrence.amount))+
   rowDetail('本期状态',status)+'</div></section>'+occurrenceActions(occurrence):'';
- if(kind==='订阅')return subscriptionDetails(id,current);
+ if(kind==='订阅')return subscriptionDetails(id,current,{allowEditAndDelete:false});
  if(demo&&record.deleted)return demoDeletedRuleHTML(record)+current;
  const group=LIFE_CATEGORIES.find(c=>c.id===lifeCategoryId(record));
  const next=subscriptionNext(record),ended=subscriptionEnded(record),disabled=S.readOnly?'disabled':'';
@@ -4468,7 +4468,6 @@ function scheduleDetail(){
   rowDetail('生活类别',esc(group.name))+rowDetail('重复周期',subscriptionFrequency(record))+rowDetail('扣费日期',displayDate(record.date))+
   rowDetail('付款账户',esc(accountName(record.account)))+rowDetail('下次扣款',next?displayDate(next):subscriptionDateLabel(record))+
   (record.endDate?rowDetail('结束日期',displayDate(record.endDate)):'')+'</div></section>'+current+
-  button('编辑生活支出','life-edit',record.id,'primary',disabled)+
   (!ended?button(record.paused?'恢复生活安排':'暂停生活安排','life-toggle',record.id,'text-button',disabled):'')+
   notice('仅保存预计安排，实际支付后再记账。');
 }
@@ -4507,12 +4506,7 @@ function recurrenceDetails(){
  const status=o?.instance?.status;
  const fromReviewHistory=!!o&&isReviewHistoryOccurrence(o.key);
  const reviewed=fromReviewHistory&&(status==='recorded'||status==='skipped');
- const projectKind=fromReviewHistory?scheduleProjectKind(r):'';
- const editButton=projectKind==='订阅'
-  ?button('编辑订阅','sub-edit',r.id,'secondary',S.readOnly?'disabled':'')
-  :projectKind==='生活'
-   ?button('编辑生活支出','life-edit',r.id,'secondary',S.readOnly?'disabled':'')
-   :button('编辑周期项目','rec-edit',r.id,'secondary');
+ const editButton=fromReviewHistory?'':button('编辑周期项目','rec-edit',r.id,'secondary');
  const result=status==='recorded'?'已记账':status==='skipped'?(o.instance.resolution==='paused'?'周期已暂停':'本期已跳过'):'';
  const label=reviewed?'已确认':o?(status==='recorded'?'已记录':status==='skipped'?'本期跳过':o.date<=currentLocalStamp().date?'待核对':'预计发生'):r.paused?'已暂停':'周期项目';
  return '<section class="card"><div class="detail-hero"><span class="icon-tile">'+icon('repeat')+'</span><h2>'+esc(r.name)+'</h2><div class="hero-amount num">'+(r.type==='income'?'+':'−')+money(r.amount)+'</div>'+badge(label,reviewed||status==='recorded'?'green':'amber')+'</div><div class="detail-lines">'+
@@ -5096,10 +5090,14 @@ function planningContent(){
  return lifeModule()+heading+'<section class="sub-browser" data-subscription-stage><div class="sub-stage"><div class="sub-card-rail" id="subscription-card-rail" role="slider" tabindex="0" aria-label="订阅卡片，上下循环滑动切换，点击当前卡片查看详情" aria-orientation="vertical" aria-valuemin="1" aria-valuemax="'+records.length+'" aria-valuenow="'+(index+1)+'" aria-describedby="sub-wheel-help">'+records.map((r,i)=>subscriptionCard(r,i,r.id===U.subscriptionId)).join('')+'</div></div><footer class="sub-browser-footer od-row"><div class="sub-summary od-fill" aria-live="polite" aria-atomic="true"><span class="sub-summary-amount"><span>每月合计</span><strong class="num od-nowrap">'+money(total)+'</strong></span><span>'+active.length+' 项启用</span></div><button class="sub-total-info icon-button" type="button" data-action="sub-total" aria-label="查看每月合计的折算说明">'+icon('info')+'</button></footer><p id="sub-wheel-help" class="sub-wheel-help">上下循环滑动，查看订阅与扣款日期</p></section><div class="sub-footnote od-stack"><p>'+(active.length?'预计费用，实际支付后再记账。':'订阅均已暂停或结束，月度合计为零。')+'</p>'+(records.some(r=>r.demoSubscription)?'<p>示例金额，仅用于原型演示。</p>':'')+'</div>';
 }
 
-function subscriptionDetails(id=U.id,occurrenceHTML=''){
+function subscriptionDetails(id=U.id,occurrenceHTML='',{allowEditAndDelete=true}={}){
  const removed=demo&&S.recurring.find(r=>r.id===id&&r.deleted);if(removed)return demoDeletedRuleHTML(removed)+occurrenceHTML;const r=subscriptionRecords().find(r=>r.id===id);if(!r)return empty('订阅不存在','返回计划页查看当前订阅。','repeat');
  const next=subscriptionNext(r),ended=subscriptionEnded(r);
- return '<section class="sub-detail-card sub-tone-'+subscriptionTone(r)+'" style="'+esc(subscriptionCardStyle(r))+'"><div class="sub-detail-brand">'+subscriptionBrand(r)+'</div><h2>'+esc(r.name)+'</h2><p>'+subscriptionFrequency(r)+' · '+subscriptionStatus(r)+'</p><strong class="sub-detail-price num '+subscriptionAmountSize(r.amount)+'">'+money(r.amount)+'</strong><p>每期预计金额'+(r.demoSubscription?' · 示例':'')+'</p></section><section class="card"><div class="detail-lines">'+rowDetail('下次扣款',next?displayDate(next):subscriptionDateLabel(r))+(demo&&next&&r.amountChanges?.length?rowDetail('下期预计金额',money(demoRuleAtDate(r,next)?.amount||0))+rowDetail('金额调整范围',displayDate(r.effectiveFrom)+'起每期 '+money(r.amount)):'')+rowDetail('重复周期',subscriptionFrequency(r))+rowDetail('开始日期',displayDate(r.date))+rowDetail('结束日期',r.endDate?displayDate(r.endDate):'持续订阅')+rowDetail('付款账户',esc(accountName(r.account)))+'</div></section>'+occurrenceHTML+button('编辑订阅','sub-edit',r.id,'primary',S.readOnly?'disabled':'')+(!ended?button(r.paused?'恢复订阅':'暂停订阅','sub-toggle',r.id,'secondary',S.readOnly?'disabled':''):'')+button('删除订阅','sub-delete',r.id,'text-button danger',S.readOnly?'disabled':'')+notice('这里保存预计订阅安排，不会自动扣款或新增已支付账单。暂停或删除只修改本地计划，不会取消服务商的订阅。');
+ return '<section class="sub-detail-card sub-tone-'+subscriptionTone(r)+'" style="'+esc(subscriptionCardStyle(r))+'"><div class="sub-detail-brand">'+subscriptionBrand(r)+'</div><h2>'+esc(r.name)+'</h2><p>'+subscriptionFrequency(r)+' · '+subscriptionStatus(r)+'</p><strong class="sub-detail-price num '+subscriptionAmountSize(r.amount)+'">'+money(r.amount)+'</strong><p>每期预计金额'+(r.demoSubscription?' · 示例':'')+'</p></section><section class="card"><div class="detail-lines">'+rowDetail('下次扣款',next?displayDate(next):subscriptionDateLabel(r))+(demo&&next&&r.amountChanges?.length?rowDetail('下期预计金额',money(demoRuleAtDate(r,next)?.amount||0))+rowDetail('金额调整范围',displayDate(r.effectiveFrom)+'起每期 '+money(r.amount)):'')+rowDetail('重复周期',subscriptionFrequency(r))+rowDetail('开始日期',displayDate(r.date))+rowDetail('结束日期',r.endDate?displayDate(r.endDate):'持续订阅')+rowDetail('付款账户',esc(accountName(r.account)))+'</div></section>'+occurrenceHTML+
+  (allowEditAndDelete?button('编辑订阅','sub-edit',r.id,'primary',S.readOnly?'disabled':''):'')+
+  (!ended?button(r.paused?'恢复订阅':'暂停订阅','sub-toggle',r.id,'secondary',S.readOnly?'disabled':''):'')+
+  (allowEditAndDelete?button('删除订阅','sub-delete',r.id,'text-button danger',S.readOnly?'disabled':''):'')+
+  notice('这里保存预计订阅安排，不会自动扣款或新增已支付账单。'+(allowEditAndDelete?'暂停或删除':'暂停')+'只修改本地计划，不会取消服务商的订阅。');
 }
 function requestSubscriptionDelete(id){
  if(S.readOnly){toast('当前账本只读，请先恢复有效数据');return}
